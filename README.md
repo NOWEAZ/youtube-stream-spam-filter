@@ -114,8 +114,8 @@ powershell -ExecutionPolicy Bypass -File .\start-server.ps1 -DemoData
 |---|---|
 | 댓글 감지 | MutationObserver, 최대 5개 배치, 대기열 상한, 댓글 ID 또는 텍스트 지문 중복 방지 |
 | 악성 URL 검사 | Bloom Filter 후보 선별 후 SQLite 디스크 목록에서 정확 조회 |
-| 유사 댓글 | 문자 3-shingle, MinHash 48개, LSH 16밴드 × 3행, Jaccard 재확인 |
-| 추가 규칙 | 외부 연락처와 수익 홍보·행동 유도, 링크와 인증정보 요구 조합 |
+| 유사 댓글 | 문자 3-shingle, MinHash 48개, LSH 16밴드 × 3행, Jaccard 재확인 및 반복 홍보 도배 승격 |
+| 추가 규칙 | 외부 연락처와 수익 홍보·행동 유도, 링크와 인증정보 요구 조합, 스킴 없는 단축·메신저 링크 추출 |
 | 화면 | 스팸 의심과 검토 필요 구분, 선택적 접기, 원문 복원, 영상 내 정상 표시 해제 |
 | 통계 | 관측 건수·판정별 건수, 최근 60개 흐름, DGIM 최근 1,000개 의심 수, FM 고유 URL·계정 추정 |
 | OpenCode | 허용된 정확 조회·유사 댓글 도구 선택과 호출, 최종 JSON 판정, 실패 시 검토 유지 |
@@ -138,7 +138,7 @@ domain:another-example.test
 python -m backend.server --blocklist .\data\my_urls.txt
 ```
 
-정확 URL은 경로·쿼리의 대소문자를 유지하고, 호스트 대소문자·기본 포트·fragment를 정규화합니다. URL의 한 경로가 등록되었다고 해당 도메인 전체를 차단하지 않습니다. `domain:` 항목은 정확한 호스트만 일치하며 하위 도메인을 자동 포함하지 않습니다. 유튜브 `/redirect?q=...` 링크는 대상 URL로 정규화합니다. 링크를 방문하거나 파일을 내려받지 않습니다.
+정확 URL은 경로·쿼리의 대소문자를 유지하고, 호스트 대소문자·기본 포트·말미 슬래시(`/`)·추적 파라미터(`utm_*`, `fbclid`, `gclid`, `si`, `feature` 등)·fragment를 정규화하며 `http/https` 및 `www.` 변형을 함께 대조합니다. `open.kakao.com`, `t.me`, `bit.ly`, `linktr.ee`, `discord.gg` 등 스킴 없는 단축·메신저 URL도 추출 대상에 포함됩니다. URL의 한 경로가 등록되었다고 해당 도메인 전체를 차단하지 않습니다. `domain:` 항목은 정확한 호스트만 일치하며 하위 도메인을 자동 포함하지 않습니다. 유튜브 `/redirect?q=...` 링크는 대상 URL로 정규화합니다. 링크를 방문하거나 파일을 내려받지 않습니다.
 
 일반 목록은 `.local/threats.sqlite3`, 시연 목록은 `.local/demo-threats.sqlite3`에 분리됩니다. 가져오기는 누적 추가 방식이며 서버 재시작 때 Bloom Filter를 재구성합니다. 목록 삭제·만료·주기적 갱신 UI는 아직 없습니다. URL 축약 서비스의 최종 목적지, 동형 문자, 이미지에 포함된 URL은 해석하지 않습니다.
 
@@ -178,7 +178,7 @@ powershell -ExecutionPolicy Bypass -File .\start-server.ps1 -DemoData -OpenCode
 
 `.env.example`을 `.env`로 복사해 값을 입력하면 서버가 자동으로 읽습니다. 터미널 환경변수가 있으면 그 값을 우선합니다. `.env`는 Git과 배포 ZIP에서 제외됩니다. 키를 확장 프로그램 파일이나 Git에 넣지 마세요. 추가 검토 후보의 댓글 본문 최대 1,500자, 추출 URL, 도구로 조회한 유사 댓글 일부가 OpenCode 및 선택한 모델 제공자로 전송됩니다. 작성자 표시명과 원래 계정 주소는 보내지 않지만 댓글 본문 자체에는 개인정보가 있을 수 있습니다.
 
-에이전트는 최대 2회 API 요청, 첫 응답에서 최대 2개 읽기 전용 도구 호출, 총 30초의 요청 대기 예산을 사용합니다. 배치당 1개 후보, 서버 전체 분당 6개 후보, 영상 세션당 최대 20회 API 요청으로 제한합니다. 잘린 응답·키 오류·예산 초과·잘못된 JSON·도구 근거 없는 응답은 **검토 필요**로 유지합니다. 이미 정확 조회로 일치한 악성 URL을 AI가 정상으로 뒤집지 않습니다. 모델 전용 `thinking` 옵션은 보내지 않습니다. OpenCode 옵션 변경 시 새 세션으로 재분석합니다.
+에이전트는 기본 최대 2회 API 요청(도구 미호출 시 1회 `tool_choice=required` 재시도 포함 최대 3회), 첫 응답에서 최대 2개 읽기 전용 도구 호출, 총 30초의 요청 대기 예산을 사용합니다. 배치당 1개 후보, 서버 전체 분당 6개 후보, 영상 세션당 최대 20회 API 요청으로 제한합니다. 잘린 응답·키 오류·예산 초과·잘못된 JSON·도구 근거 없는 응답은 **검토 필요**로 유지합니다. 이미 정확 조회로 일치한 악성 URL을 AI가 정상으로 뒤집지 않으며, AI의 `spam` 판정은 행동 유도와 외부 목적지(`solicitation + destination`) 근거가 동반될 때만 자동 접기로 확정합니다. 모델 전용 `thinking` 옵션은 보내지 않습니다. OpenCode 옵션 변경 시 새 세션으로 재분석합니다.
 
 통합 시 OpenCode Go의 `minimax-m3.1-flash`로 한국어·영어 합성 댓글 각 1개를 실제 두 단계 도구 호출과 최종 JSON 판정까지 확인했습니다. 이는 분류 성능 측정이 아니며 모델별 지연과 API 오류는 발생할 수 있습니다.
 
@@ -187,14 +187,15 @@ powershell -ExecutionPolicy Bypass -File .\start-server.ps1 -DemoData -OpenCode
 ```powershell
 python -m unittest discover -s tests -v
 node --test tests/test_background.cjs
-python scripts/evaluate.py --size 10000
-# 선택: 헤더가 text,label인 UTF-8 CSV. label은 0/1 또는 ham/spam
-python scripts/evaluate.py --csv data/evaluation.csv
+python scripts/split_uci_dataset.py --demo
+python scripts/evaluate.py --size 10000 --charts
+# 선택: 헤더가 text,label 또는 CONTENT,CLASS인 UTF-8 CSV
+python scripts/evaluate.py --csv .local/uci_splits/test.csv --reference-csv .local/uci_splits/reference.csv --charts
 ```
 
-`reports/benchmark.json`에는 합성 데이터 여부, seed, Bloom Filter와 해시셋의 메모리·조회 시간·오탐률, LSH 후보 비교 횟수와 재현율, DGIM·FM 추정 오차를 기록합니다. Bloom Filter의 조회 시간이 해시셋보다 빠르다고 가정하지 않습니다. 기본 벤치마크는 필터 자체를 비교하며 SQLite 정확 조회·HTTP 지연은 포함하지 않습니다. 해시셋 메모리는 `getsizeof` 합계, Bloom 메모리는 비트 배열 크기이므로 전체 프로세스 RSS 비교는 별도로 수행해야 합니다.
+`reports/benchmark.json`에는 합성 데이터 여부, seed, Bloom Filter와 해시셋의 메모리·조회 시간·오탐률, LSH 후보 비교 횟수와 재현율, DGIM·FM 추정 오차를 기록하며 `--charts` 지정 시 `reports/charts/*.png` 비교 차트를 생성합니다(`python scripts/plot_charts.py`로 단독 생성 가능). Bloom Filter의 조회 시간이 해시셋보다 빠르다고 가정하지 않습니다. 기본 벤치마크는 필터 자체를 비교하며 SQLite 정확 조회·HTTP 지연은 포함하지 않습니다. 해시셋 메모리는 `getsizeof` 합계, Bloom 메모리는 비트 배열 크기이므로 전체 프로세스 RSS 비교는 별도로 수행해야 합니다.
 
-CSV 평가는 기본 규칙과 입력 순서에 따라 쌓이는 LSH 인덱스를 평가하며 블랙리스트와 OpenCode는 사용하지 않습니다. 검토 필요는 양성으로 세지 않습니다. UCI의 `CONTENT,CLASS` 파일을 그대로 넣을 수 없으며 `text,label`로 변환해야 합니다. 실제 데이터 최종 성능, 한국어·영어 라벨 검증, OpenCode 적용 전후 성능 비교, 전체 지연 분포는 데이터와 키를 확보한 후 별도로 측정해야 합니다. 동일·준중복 댓글이 참조·최종 평가에 섞이지 않도록 분리해 주세요.
+CSV 평가는 기본 규칙과 입력 순서에 따라 쌓이는 LSH 인덱스를 평가하며 블랙리스트와 OpenCode는 사용하지 않습니다. 검토 필요는 양성으로 세지 않습니다. `scripts/split_uci_dataset.py`는 UCI `CONTENT,CLASS` CSV를 읽어 문자 shingle Jaccard 기반 Near-duplicate 클러스터 단위로 `reference.csv` / `validation.csv` / `test.csv`로 분할하며, `scripts/evaluate.py`는 `text,label`과 `CONTENT,CLASS` 형식을 모두 지원합니다. 실제 데이터 최종 성능, 한국어·영어 라벨 검증, OpenCode 적용 전후 성능 비교, 전체 지연 분포는 데이터와 키를 확보한 후 별도로 측정해야 합니다. 동일·준중복 댓글이 참조·최종 평가에 섞이지 않도록 분리해 주세요.
 
 ## 범위와 알려진 제약
 

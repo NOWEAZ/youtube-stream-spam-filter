@@ -56,24 +56,41 @@ def run(size):
                 'recall': len(found & true_pairs) / len(true_pairs) if true_pairs else None}}
 
 
-def evaluate_csv(path):
+def _read_labeled_csv(path):
+    rows = []
+    with open(path, newline='', encoding='utf-8-sig') as source:
+        for row in csv.DictReader(source):
+            raw_text = row.get('text') if 'text' in row else row.get('CONTENT', '')
+            raw_label = row.get('label') if 'label' in row else row.get('CLASS')
+            if raw_text is None or raw_label is None:
+                raise ValueError('CSV must provide (text, label) or (CONTENT, CLASS) columns')
+            label = str(raw_label).strip().lower()
+            if label not in ('0', '1', 'ham', 'spam', 'normal'):
+                raise ValueError('label must be 0, 1, ham, normal or spam')
+            rows.append((raw_text[:2000], label in ('1', 'spam')))
+    return rows
+
+
+def evaluate_csv(path, reference_csv=None):
     temp_root = Path(__file__).resolve().parents[1]/'.local/test-temp'
     temp_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=temp_root) as temp:
         blocklist = Blocklist(Path(temp)/'empty.db')
         engine = Engine(blocklist)
+        if reference_csv:
+            ref_session = engine.sessions.setdefault('csv', engine.analyze('csv', []) and engine.sessions['csv'])
+            for idx, (ref_text, is_spam) in enumerate(_read_labeled_csv(reference_csv)):
+                if is_spam:
+                    elems = shingles(ref_text)
+                    ref_session.index.add(f'ref_{idx}', elems, ref_session.index.signature(elems), ref_text, 'spam', promo=True)
         tp = fp = fn = tn = reviews = 0
         try:
-            with open(path, newline='', encoding='utf-8-sig') as source:
-                for i, row in enumerate(csv.DictReader(source)):
-                    label = row['label'].strip().lower()
-                    if label not in ('0', '1', 'ham', 'spam'): raise ValueError('label must be 0, 1, ham or spam')
-                    actual = label in ('1', 'spam')
-                    prediction = engine.analyze('csv', [{'id': str(i), 'text': row['text'][:2000]}])['results'][0]['verdict']
-                    reviews += prediction == 'review'
-                    positive = prediction == 'spam'
-                    tp += actual and positive; fp += not actual and positive
-                    fn += actual and not positive; tn += not actual and not positive
+            for i, (text, actual) in enumerate(_read_labeled_csv(path)):
+                prediction = engine.analyze('csv', [{'id': str(i), 'text': text}])['results'][0]['verdict']
+                reviews += prediction == 'review'
+                positive = prediction == 'spam'
+                tp += actual and positive; fp += not actual and positive
+                fn += actual and not positive; tn += not actual and not positive
         finally: blocklist.db.close()
     precision = tp / (tp + fp) if tp + fp else 0
     recall = tp / (tp + fn) if tp + fn else 0
@@ -86,11 +103,16 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--size', type=int, default=10000)
     parser.add_argument('--csv', type=Path)
+    parser.add_argument('--reference-csv', type=Path)
+    parser.add_argument('--charts', action='store_true')
     parser.add_argument('--output', type=Path, default=Path('reports/benchmark.json'))
     args = parser.parse_args()
     if not 1 <= args.size <= 1_000_000: parser.error('size must be 1..1000000')
     report = run(args.size)
-    if args.csv: report['classification'] = evaluate_csv(args.csv)
+    if args.csv: report['classification'] = evaluate_csv(args.csv, args.reference_csv)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+    if args.charts:
+        from scripts.plot_charts import generate_charts
+        generate_charts(report, args.output.parent / 'charts')
     print(json.dumps(report, ensure_ascii=False, indent=2))

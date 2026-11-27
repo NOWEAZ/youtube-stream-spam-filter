@@ -60,7 +60,7 @@ def score_rules(text, urls=()):
     if external:
         hits['link'] = (.5, '외부 링크 포함')
     hosts = {(urlsplit(u).hostname or '').removeprefix('www.') for u in external}
-    if hosts & {'bit.ly', 'tinyurl.com', 'han.gl', 'me2.do', 't.co', 'linktr.ee'}:
+    if hosts & {'bit.ly', 'tinyurl.com', 'han.gl', 'me2.do', 't.co', 'linktr.ee', 'vo.la', 'url.kr'}:
         hits['shortener'] = (1.5, '단축 URL·링크 모음')
     if hosts & {'t.me', 'open.kakao.com', 'wa.me', 'discord.gg'}:
         hits['messenger'] = (2.0, '메신저 초대 링크')
@@ -109,9 +109,14 @@ def score_rules(text, urls=()):
 def classify(text, urls, matches):
     rules = score_rules(text, urls)
     # Similarity cannot create its own future spam evidence. Short reactions are excluded.
-    similar = len(normalize_text(text)) >= 20 and any(
-        m['verdict'] == 'spam' and m['similarity'] >= .72 for m in matches)
-    if rules['strong_evidence']:
+    norm = normalize_text(text)
+    is_long = len(norm) >= 20
+    outreach = bool(rules['solicitation'] and rules['destination'] and not rules['discussion'])
+    similar = is_long and any(m['verdict'] == 'spam' and m['similarity'] >= .72 for m in matches)
+    promo_flood = is_long and outreach and (
+        similar or sum(1 for m in matches if m.get('promo') and m['similarity'] >= .72) >= 2
+    )
+    if rules['strong_evidence'] or promo_flood:
         verdict = 'spam'
     elif rules['discussion'] and not (rules['solicitation'] and rules['destination']):
         verdict = 'safe'
@@ -120,6 +125,8 @@ def classify(text, urls, matches):
     else:
         verdict = 'safe'
     reason = ' · '.join(rules['reasons'][:3]) if verdict != 'safe' else '현재 근거 없음 · 안전을 보장하는 판정은 아닙니다.'
-    if similar and verdict == 'review':
+    if promo_flood and not rules['strong_evidence']:
+        reason = '반복·유사 홍보 유도 도배 감지 · ' + reason
+    elif similar and verdict == 'review':
         reason = '이전에 의심한 댓글과 유사하지만 자동 접기 근거는 부족합니다. ' + reason
     return verdict, reason, rules

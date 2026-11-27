@@ -1,6 +1,6 @@
 import sqlite3
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 from .algorithms import BloomFilter, normalize_url
 
 
@@ -28,7 +28,7 @@ class Blocklist:
                 if value.startswith('domain:'):
                     host = urlsplit(normalize_url(value[7:]) or '').hostname
                     key = 'domain:' + host if host else None
-                elif value.startswith(('http://', 'https://')):
+                elif value.startswith(('http://', 'https://')) or ('/' in value and not value.startswith('/')):
                     key = normalize_url(value)
                 else:
                     continue
@@ -38,12 +38,34 @@ class Blocklist:
         self.rebuild()
         return imported
 
+    @staticmethod
+    def _lookup_candidates(url):
+        parsed = urlsplit(url)
+        host = parsed.hostname or ''
+        if not host:
+            return []
+        host_variants = [host, host[4:]] if host.startswith('www.') else [host, 'www.' + host]
+        port_suffix = ''
+        if parsed.port and not (
+            (parsed.scheme == 'http' and parsed.port == 80)
+            or (parsed.scheme == 'https' and parsed.port == 443)
+        ):
+            port_suffix = ':' + str(parsed.port)
+        candidates = []
+        for scheme in (parsed.scheme, 'http' if parsed.scheme == 'https' else 'https'):
+            for h in host_variants:
+                netloc = f'[{h}]' if ':' in h else h
+                candidates.append(urlunsplit((scheme, netloc + port_suffix, parsed.path, parsed.query, '')))
+        candidates.append('domain:' + host)
+        if host.startswith('www.'):
+            candidates.append('domain:' + host[4:])
+        return list(dict.fromkeys(candidates))
+
     def lookup(self, raw):
         url = normalize_url(raw)
         if not url:
             return {'matched': False, 'bloom_positive': False}
-        host = urlsplit(url).hostname
-        candidates = [url, 'domain:' + host]
+        candidates = self._lookup_candidates(url)
         positive = False
         for key in candidates:
             if key in self.bloom:

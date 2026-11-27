@@ -8,6 +8,12 @@ from collections import OrderedDict, defaultdict
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 
+TRACKING_PARAMS = frozenset({
+    'utm_source', 'utm_medium', 'utm_campaign', 'utm_term',
+    'utm_content', 'fbclid', 'gclid', 'si', 'feature', 'mc_cid', 'mc_eid',
+})
+
+
 def hash64(value, salt=0):
     return int.from_bytes(hashlib.blake2b(str(value).encode('utf-8'), digest_size=8,
                                         person=salt.to_bytes(8, 'little')).digest(), 'big')
@@ -34,13 +40,22 @@ def normalize_url(raw):
         if port and not (parts.scheme.lower() == 'http' and port == 80 or
                          parts.scheme.lower() == 'https' and port == 443):
             host += ':' + str(port)
-        return urlunsplit((parts.scheme.lower(), host, parts.path or '/', parts.query, ''))
+        path = parts.path.rstrip('/') or '/'
+        query = '&'.join(
+            seg for seg in parts.query.split('&')
+            if seg and seg.partition('=')[0].lower() not in TRACKING_PARAMS
+        )
+        return urlunsplit((parts.scheme.lower(), host, path, query, ''))
     except (ValueError, UnicodeError):
         return None
 
 
 def extract_urls(text, links=()):
-    found = re.findall(r'https?://[^\s<>"\u200b]+|www\.[^\s<>"\u200b]+|(?:t\.me|bit\.ly)/[\w/?=&%.-]+', text, re.I)
+    found = re.findall(
+        r'https?://[^\s<>"\u200b]+|www\.[^\s<>"\u200b]+|'
+        r'\b(?:t\.me|bit\.ly|tinyurl\.com|han\.gl|me2\.do|t\.co|linktr\.ee|'
+        r'open\.kakao\.com|wa\.me|discord\.gg|vo\.la|url\.kr)/[\w/?=&%.\-]+',
+        text, re.I)
     return list(dict.fromkeys(u for raw in list(links) + found
                              if isinstance(raw, str) and (u := normalize_url(raw))))[:20]
 
@@ -111,13 +126,15 @@ class MinHashLSH:
             self.comparisons += 1
             if score >= threshold:
                 matches.append({'similarity': round(score, 4), 'verdict': record['verdict'],
+                                'promo': record.get('promo', False),
                                 'snippet': record['text'][:160]})
         return sorted(matches, key=lambda item: item['similarity'], reverse=True)[:5], signature
 
-    def add(self, item_id, elements, signature, text, verdict):
+    def add(self, item_id, elements, signature, text, verdict, promo=False):
         if not signature or item_id in self.records:
             return
-        self.records[item_id] = dict(elements=elements, signature=signature, text=text[:1000], verdict=verdict)
+        self.records[item_id] = dict(elements=elements, signature=signature, text=text[:1000],
+                                     verdict=verdict, promo=bool(promo))
         for key in self.keys(signature):
             self.buckets[key].add(item_id)
         while len(self.records) > self.limit:

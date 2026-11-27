@@ -30,6 +30,13 @@
     clearDecorations();
   }
 
+  function refreshPersonalView() {
+    pending.clear();
+    results.clear();
+    nodeState = new WeakMap();
+    clearDecorations();
+  }
+
   function render(node, textNode, id, result) {
     if (!node.isConnected) return;
     node.querySelectorAll(":scope > .ycg-bar").forEach(el => el.remove());
@@ -79,7 +86,7 @@
         try {
           const response = await send({ type: "SET_PERSONAL_LABEL", text: payload.text, urls: payload.urls || [], label });
           if (!response?.ok) throw new Error(response?.error || "개인 라벨을 저장하지 못했습니다.");
-          reset(); schedule();
+          refreshPersonalView(); schedule();
         } catch (error) { reason.textContent = error.message; if (!reason.parentNode) bar.append(reason); }
         finally { feedback.disabled = false; }
       });
@@ -93,7 +100,7 @@
         try {
           const response = await send({ type: "DELETE_PERSONAL_LABEL", key: result.personal_match.reference_id });
           if (!response?.ok) throw new Error(response?.error || "취소하지 못했습니다.");
-          reset(); schedule();
+          refreshPersonalView(); schedule();
         } catch (error) { reason.textContent = error.message; undo.disabled = false; }
       });
       bar.append(undo);
@@ -208,12 +215,14 @@
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
-    let redraw = false, restart = false;
+    let redraw = false;
     for (const key of Object.keys(defaults)) {
       if (changes[key]) { config[key] = changes[key].newValue ?? defaults[key]; redraw = true; }
     }
-    restart = Boolean(changes.allowOpenCode || changes.allowProfileImages || changes.personalLabels || changes.personalLabelsRevision || changes.token || changes.port);
-    if (restart) reset();
+    const sessionRestart = Boolean(changes.allowOpenCode || changes.allowProfileImages || changes.token || changes.port);
+    const personalUpdated = Boolean(changes.personalLabels || changes.personalLabelsRevision);
+    if (sessionRestart) reset();
+    else if (personalUpdated) refreshPersonalView();
     else if (redraw) {
       clearDecorations(); nodeState = new WeakMap();
     }

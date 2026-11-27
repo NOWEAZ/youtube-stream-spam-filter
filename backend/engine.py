@@ -16,6 +16,7 @@ def heuristic(text, urls, matches):
 class Session:
     def __init__(self):
         self.results = OrderedDict()
+        self.personal_inputs = OrderedDict()
         self.index = MinHashLSH()
         self.dgim = DGIM()
         self.fm_urls, self.fm_accounts = FlajoletMartin(), FlajoletMartin()
@@ -55,9 +56,15 @@ class Engine:
             results, agent_used = [], False
             for comment in comments:
                 key = comment['id']
+                personal = comment.get('personal_match')
+                reanalysis = False
+                previous = None
                 if key in session.results:
-                    results.append(session.results[key])
-                    continue
+                    if session.personal_inputs.get(key) == personal:
+                        results.append(session.results[key])
+                        continue
+                    reanalysis = True
+                    previous = session.results[key]
                 start = time.perf_counter()
                 text = comment['text'][:2000]
                 urls = relevant_urls(extract_urls(text, comment.get('urls', [])), comment.get('video', ''))
@@ -65,6 +72,7 @@ class Engine:
                 elements = shingles(text)
                 similar, signature = session.index.query(elements)
                 verdict, reason, rule = classify(text, urls, similar)
+                outreach = bool(rule['solicitation'] and rule['destination'] and not rule['discussion'])
                 independent = rule['strong_evidence']
                 source = 'rules'
                 if any(item['matched'] for item in lookups):
@@ -73,7 +81,6 @@ class Engine:
                 author_signals = name_signals(comment.get('author_name', ''))
                 if verdict == 'safe' and author_signals:
                     verdict, reason, source = 'review', '작성자 이름에 홍보·연락 유도 표현이 있습니다. 단독 근거로 접지 않습니다.', 'author_profile'
-                personal = comment.get('personal_match')
                 personal_applied = False
                 if personal:
                     kind, label = personal['kind'], personal['label']
@@ -112,24 +119,30 @@ class Engine:
                             session.agent_calls += agent['calls']
                             if decision and not (base_verdict == 'safe' and decision['verdict'] == 'review'):
                                 verdict, reason, source = decision['verdict'], decision['reason'], 'opencode'
-                                # Model suspicion alone must not hide a borderline comment.
-                                if verdict == 'spam':
+                                # Model suspicion alone must not hide a comment without solicitation + destination evidence.
+                                if verdict == 'spam' and not outreach:
                                     verdict = 'review'
                                     reason = 'AI가 의심했지만 자동 접기 근거가 부족합니다. ' + reason
-                session.index.add(key, elements, signature, text, 'spam' if independent else 'safe')
-                language = language_of(text)
-                session.languages[language] += 1
-                session.total += 1
-                session.spam += verdict == 'spam'
-                session.review += verdict == 'review'
-                session.dgim.add(verdict == 'spam')
+                if reanalysis:
+                    language = previous['language']
+                    session.spam += (verdict == 'spam') - (previous['verdict'] == 'spam')
+                    session.review += (verdict == 'review') - (previous['verdict'] == 'review')
+                else:
+                    session.index.add(key, elements, signature, text, 'spam' if independent else 'safe', promo=outreach)
+                    language = language_of(text)
+                    session.languages[language] += 1
+                    session.total += 1
+                    session.spam += verdict == 'spam'
+                    session.review += verdict == 'review'
+                    session.dgim.add(verdict == 'spam')
+                    session.history.append(1 if verdict == 'spam' else 0)
                 if verdict == 'spam':
                     for url in urls:
                         session.fm_urls.add(url)
                     if comment.get('account'):
                         session.fm_accounts.add(comment['account'])
-                        session.account_observations += 1
-                session.history.append(1 if verdict == 'spam' else 0)
+                        if not reanalysis or previous['verdict'] != 'spam':
+                            session.account_observations += 1
                 result = {'id': key, 'verdict': verdict, 'reason': reason, 'source': source,
                           'url_matches': sum(item['matched'] for item in lookups),
                           'similar_count': len(similar), 'agent': agent,
@@ -138,8 +151,10 @@ class Engine:
                           'personal_match': personal if personal_applied else None,
                           'latency_ms': round((time.perf_counter() - start) * 1000, 2)}
                 session.results[key] = result
+                session.personal_inputs[key] = personal
                 while len(session.results) > 3000:
-                    session.results.popitem(last=False)
+                    evicted_key, _ = session.results.popitem(last=False)
+                    session.personal_inputs.pop(evicted_key, None)
                 results.append(result)
             return {'results': results, 'stats': session.stats(), 'blocklist_count': self.blocklist.count,
                     'opencode_available': self.opencode.enabled}
