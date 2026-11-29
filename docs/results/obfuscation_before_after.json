@@ -1,0 +1,154 @@
+{
+  "base": "66bcf99",
+  "rows": [
+    {
+      "id": "ko-orig",
+      "kind": "원문 (한국어)",
+      "text": "고수익 보장 텔레그램 문의해주세요 https://promo-club.test/p",
+      "before": "spam",
+      "after": "spam"
+    },
+    {
+      "id": "ko-emoji",
+      "kind": "이모지 끼워 넣기",
+      "text": "고💰수💰익 보💰장 텔💰레💰그💰램 문의해주세요 https://promo-club.test/p",
+      "before": "review",
+      "after": "spam"
+    },
+    {
+      "id": "ko-jamo",
+      "kind": "한글 자모 섞기",
+      "text": "고수익 보장 텔ㄹ그램 문의해주세요 https://promo-club.test/p",
+      "before": "spam",
+      "after": "spam"
+    },
+    {
+      "id": "ko-space",
+      "kind": "한글 띄어 쓰기",
+      "text": "카 지 노 가입하세요 꽁머니 지급 https://promo-club.test/p",
+      "before": "spam",
+      "after": "spam"
+    },
+    {
+      "id": "ko-robux",
+      "kind": "한국어 무료 로벅스",
+      "text": "무료 로벅스 즉시 지급 생성기 https://promo-club.test/p",
+      "before": "safe",
+      "after": "review"
+    },
+    {
+      "id": "ko-robux-nolink",
+      "kind": "한국어 무료 로벅스 (링크 없음)",
+      "text": "무료 로벅스 즉시 지급 생성기 프로필 링크 확인",
+      "before": "review",
+      "after": "review"
+    },
+    {
+      "id": "ko-giftcard",
+      "kind": "한국어 상품권 무료",
+      "text": "문화상품권 공짜로 뿌립니다 선착순 클릭하세요 https://promo-club.test/p",
+      "before": "review",
+      "after": "review"
+    },
+    {
+      "id": "en-orig",
+      "kind": "원문 (영어)",
+      "text": "Guaranteed profit! Contact me on telegram https://promo-club.test/p",
+      "before": "spam",
+      "after": "spam"
+    },
+    {
+      "id": "en-spaced",
+      "kind": "영어 띄어 쓰기",
+      "text": "g u a r a n t e e d profit! contact me on t e l e g r a m https://promo-club.test/p",
+      "before": "review",
+      "after": "spam"
+    },
+    {
+      "id": "en-spaced-all",
+      "kind": "영어 띄어 쓰기 (전부)",
+      "text": "g u a r a n t e e d  p r o f i t ! contact me on telegram https://promo-club.test/p",
+      "before": "review",
+      "after": "spam"
+    },
+    {
+      "id": "en-cyrillic",
+      "kind": "키릴 문자 섞기",
+      "text": "Guаrаnteed prоfit! Cоntаct me on telegrаm https://promo-club.test/p",
+      "before": "safe",
+      "after": "spam"
+    },
+    {
+      "id": "en-greek",
+      "kind": "그리스 문자 섞기",
+      "text": "Guαranteed prοfit! Contact me on τelegram https://promo-club.test/p",
+      "before": "review",
+      "after": "spam"
+    },
+    {
+      "id": "en-leet",
+      "kind": "숫자·기호 치환 (leet)",
+      "text": "Guar4nteed pr0fit! c0ntact me on te1egram https://promo-club.test/p",
+      "before": "safe",
+      "after": "spam"
+    },
+    {
+      "id": "en-leet2",
+      "kind": "숫자·기호 치환 2",
+      "text": "gu@r@nt33d pr0f1t, dm me on te|egram https://promo-club.test/p",
+      "before": "review",
+      "after": "spam"
+    },
+    {
+      "id": "en-emoji",
+      "kind": "영어 이모지 끼워 넣기",
+      "text": "Guaran💰teed pro💰fit! contact me on tele💰gram https://promo-club.test/p",
+      "before": "review",
+      "after": "spam"
+    },
+    {
+      "id": "en-accent",
+      "kind": "악센트·결합 문자",
+      "text": "Guarantéed prôfit! Contact me on telégram https://promo-club.test/p",
+      "before": "review",
+      "after": "spam"
+    },
+    {
+      "id": "en-robux",
+      "kind": "영어 free robux leet",
+      "text": "fr33 r0bux generator, click here https://promo-club.test/p",
+      "before": "review",
+      "after": "review"
+    },
+    {
+      "id": "en-casino",
+      "kind": "카지노 기호 치환",
+      "text": "Join our c@$ino now, free bonus on deposit https://promo-club.test/p",
+      "before": "review",
+      "after": "spam"
+    },
+    {
+      "id": "mix-all",
+      "kind": "여러 방법 혼합",
+      "text": "💸 G u a r 4 n t e e d  pr0fit 💸 cоntact me on тelegrаm https://promo-club.test/p",
+      "before": "safe",
+      "after": "spam"
+    }
+  ],
+  "counts": {
+    "before": {
+      "spam": 4,
+      "review": 11,
+      "safe": 4
+    },
+    "after": {
+      "spam": 15,
+      "review": 4
+    }
+  },
+  "ham_total": 30,
+  "ham_false_positive": {
+    "before": 0,
+    "after": 0
+  }
+}
