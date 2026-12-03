@@ -110,6 +110,7 @@ def handler_factory(engine, token, port, demo_data=False):
             files = {'/': ROOT/'demo/index.html', '/demo': ROOT/'demo/index.html',
                      '/demo/': ROOT/'demo/index.html', '/demo/demo.js': ROOT/'demo/demo.js',
                      '/demo/demo.css': ROOT/'demo/demo.css',
+                     '/assets/adapters.js': ROOT/'extension/adapters.js',
                      '/assets/content.js': ROOT/'extension/content.js',
                      '/assets/content.css': ROOT/'extension/content.css',
                      '/assets/personal.js': ROOT/'extension/personal.js'}

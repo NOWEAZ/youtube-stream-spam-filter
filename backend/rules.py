@@ -101,11 +101,11 @@ def language_of(text):
 SIGNALS = {
     'contact': (1.5, r'텔레그램|텔그|카카오톡|카톡|오픈채팅|위챗|디엠',
                 r'\b(?:telegram|whatsapp|wechat|discord|dm me|message me|contact me|text me)\b', '외부 연락처 유도'),
-    'money': (1.0, r'고수익|수익보장|원금보장|부업|수익인증|수익공개|리딩방|코인|투자|돈벌|수익률',
-              r'\b(?:make money|earn \$?\d+|passive income|crypto|bitcoin|forex|investment|guaranteed (?:profit|returns?)|get rich|work from home)\b', '수익·투자 홍보'),
+    'money': (1.0, r'고수익|수익보장|원금보장|부업|수익인증|수익공개|리딩방|코인|투자|돈벌|수익률|에어드랍|무료코인|급등주',
+              r'\b(?:make money|earn \$?\d+|passive income|crypto|bitcoin|forex|investment|guaranteed (?:profit|returns?)|get rich|work from home|airdrop|free usdt|crypto giveaway)\b', '수익·투자 홍보'),
     'cta': (.75, r'클릭|문의|입장|참여|연락|신청|가입|방문|프로필링크',
             r'\b(?:click|join|contact|visit|sign ?up|register|apply now|check (?:it )?out|link in (?:bio|profile))\b', '행동 유도'),
-    'profile': (1.5, r'프로필.{0,6}(?:링크|확인|클릭)|소개란.{0,6}링크',
+    'profile': (1.5, r'(?:프로필|바이오).{0,6}(?:링크|확인|클릭)|소개란.{0,6}링크',
                 r'\b(?:link (?:in|on) (?:my )?(?:bio|profile)|(?:my|the) profile link|check my (?:bio|profile))\b', '프로필 링크 유도'),
     'self_promo': (3.0, r'맞구독|선구독|맞팔|내채널|제채널|구독.{0,4}(?:부탁|해주)|'
                    r'(?:무료|공짜|무상)(?:로)?.{0,6}(?:로벅스|기프트카드|상품권|문상|구글카드|팔로워|구독자|다이아|캐시)|'
@@ -118,16 +118,36 @@ SIGNALS = {
 }
 
 
+INTERNAL_HOSTS = frozenset({
+    'youtube.com', 'youtu.be', 'm.youtube.com',
+    'x.com', 'twitter.com', 'mobile.x.com', 'mobile.twitter.com',
+    'threads.com', 'threads.net',
+})
+
+
 def relevant_urls(urls, video=''):
-    """Internal timestamp/mention/hashtag links are navigation, not promotional evidence."""
+    """Internal timestamp/mention/hashtag/self-post links are navigation, not promotional evidence."""
     out = []
     for url in urls:
         parsed = urlsplit(url)
         host = parsed.hostname.removeprefix('www.') if parsed.hostname else ''
+        path = parsed.path or '/'
         if host in ('youtube.com', 'm.youtube.com', 'youtu.be'):
-            target = parsed.path[1:] if host == 'youtu.be' else parse_qs(parsed.query).get('v', [''])[0]
-            if (parsed.path.startswith(('/hashtag/', '/@', '/channel/'))
-                    or (video and target == video) or (parsed.path == '/' and not target)):
+            target = path[1:] if host == 'youtu.be' else parse_qs(parsed.query).get('v', [''])[0]
+            if (path.startswith(('/hashtag/', '/@', '/channel/'))
+                    or (video and target == video) or (path == '/' and not target)):
+                continue
+        elif host in ('x.com', 'twitter.com', 'mobile.x.com', 'mobile.twitter.com'):
+            x_target = video[2:] if video.startswith('x:') else ''
+            if (path in ('/', '/home') or path.startswith(('/hashtag/', '/search', '/i/'))
+                    or re.fullmatch(r'/[A-Za-z0-9_]{1,30}/?', path)
+                    or (x_target and re.search(rf'/status/{re.escape(x_target)}(?:/|$)', path))):
+                continue
+        elif host in ('threads.com', 'threads.net'):
+            th_target = video[8:] if video.startswith('threads:') else ''
+            if (path == '/' or path.startswith(('/search', '/tag/'))
+                    or re.fullmatch(r'/@[A-Za-z0-9_.]{1,40}/?', path)
+                    or (th_target and re.search(rf'/post/{re.escape(th_target)}(?:/|$)', path))):
                 continue
         out.append(url)
     return out
@@ -154,7 +174,7 @@ def score_rules(text, urls=()):
     if revealed:
         # Hiding a keyword is itself evidence; the reason tells the reviewer why.
         hits['obfuscated'] = (.5, '난독화(이모지·닮은꼴 문자·숫자 치환·띄어쓰기) 해제 후 탐지')
-    external = [u for u in urls if (urlsplit(u).hostname or '').removeprefix('www.') not in ('youtube.com', 'youtu.be', 'm.youtube.com')]
+    external = [u for u in urls if (urlsplit(u).hostname or '').removeprefix('www.') not in INTERNAL_HOSTS]
     if external:
         hits['link'] = (.5, '외부 링크 포함')
     hosts = {(urlsplit(u).hostname or '').removeprefix('www.') for u in external}
@@ -197,7 +217,7 @@ def score_rules(text, urls=()):
     discussion = found(
         r'(?:광고|홍보|댓글|사이트|투자|사기).*(?:막을|막아|막는|막아요|막았습니다|차단|열받|조심|주의|싫|피해|비판|신고)|'
         r'(?:조심|주의|싫|신고|차단).*(?:광고|홍보|댓글|사이트|사기)|'
-        r'\b(?:beware|watch out|warning|report|avoid)\b.{0,80}\b(?:scam|spam|ads?|guaranteed profit)\b|'
+        r'\b(?:beware|watch out|warning|report|avoid)\b.{0,80}\b(?:scams?|spam|ads?|guaranteed profits?)\b|'
         r'\b(?:scam|spam|ads?)\b.{0,50}\b(?:annoying|dangerous|report|avoid)\b')
     strong_evidence = bool(money_offer or gambling_offer or secret_request) and not discussion
     return {'score': round(score, 2), 'signals': list(hits), 'reasons': reasons,

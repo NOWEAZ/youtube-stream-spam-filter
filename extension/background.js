@@ -11,7 +11,16 @@ function allowedSender(sender) {
   if (!sender.tab) return sender.url?.startsWith(chrome.runtime.getURL(""));
   try {
     const url = new URL(sender.url);
-    return url.origin === "https://www.youtube.com" && url.pathname === "/watch";
+    if (url.protocol !== "https:") return false;
+    const host = url.hostname.toLowerCase();
+    if (host === "www.youtube.com") return url.pathname === "/watch";
+    if (host === "x.com" || host === "www.x.com" || host === "twitter.com" || host === "www.twitter.com") {
+      return /^\/[^/]+\/status\/\d+/.test(url.pathname);
+    }
+    if (host === "threads.com" || host === "www.threads.com" || host === "threads.net" || host === "www.threads.net") {
+      return /^\/@[^/]+\/post\/[A-Za-z0-9_-]+/.test(url.pathname);
+    }
+    return false;
   } catch { return false; }
 }
 

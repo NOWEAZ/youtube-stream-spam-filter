@@ -1,0 +1,92 @@
+"""Tests for multi-platform (YouTube + X + Threads) support."""
+
+import json
+import unittest
+from pathlib import Path
+
+from backend.rules import classify, relevant_urls
+from backend.server import ROOT
+
+MANIFEST_PATH = ROOT / 'extension' / 'manifest.json'
+ADAPTERS_PATH = ROOT / 'extension' / 'adapters.js'
+SERVER_PATH = ROOT / 'backend' / 'server.py'
+
+
+class MultiPlatformTest(unittest.TestCase):
+    def test_relevant_urls_filters_platform_internal_links_and_keeps_external(self):
+        yt_urls = [
+            'https://www.youtube.com/watch?v=vid1&t=30',
+            'https://www.youtube.com/@creator',
+            'https://external.test/offer',
+        ]
+        self.assertEqual(relevant_urls(yt_urls, 'vid1'), ['https://external.test/offer'])
+
+        x_urls = [
+            'https://x.com/home',
+            'https://x.com/some_user',
+            'https://x.com/hashtag/ai',
+            'https://x.com/alice/status/12345',
+            'https://x.com/other/status/99999',
+            'https://t.co/abc123',
+            'https://promo.test/claim',
+        ]
+        self.assertEqual(
+            relevant_urls(x_urls, 'x:12345'),
+            ['https://x.com/other/status/99999', 'https://t.co/abc123', 'https://promo.test/claim'],
+        )
+
+        threads_urls = [
+            'https://www.threads.com/',
+            'https://www.threads.com/@bob',
+            'https://www.threads.net/tag/news',
+            'https://www.threads.com/@bob/post/PostABC123',
+            'https://www.threads.com/@other/post/PostXYZ999',
+            'https://open.kakao.com/o/promo1',
+        ]
+        self.assertEqual(
+            relevant_urls(threads_urls, 'threads:PostABC123'),
+            ['https://www.threads.com/@other/post/PostXYZ999', 'https://open.kakao.com/o/promo1'],
+        )
+
+    def test_sns_spam_patterns_and_normal_replies(self):
+        spam_bio = classify('원금 보장! 바이오 링크 확인 후 텔레그램으로 문의주세요', [], [])
+        self.assertEqual(spam_bio[0], 'spam')
+
+        spam_airdrop = classify(
+            'Claim your free USDT airdrop now! Click here https://t.co/xyz123',
+            ['https://t.co/xyz123'],
+            [],
+        )
+        self.assertEqual(spam_airdrop[0], 'review')
+        self.assertIn('shortener', spam_airdrop[2]['signals'])
+
+        review_bio = classify('관련 자료는 바이오 링크에서 확인해 주세요', [], [])
+        self.assertEqual(review_bio[0], 'review')
+
+        normal_reply = classify('오늘 스레드 정리 잘 읽었습니다 감사합니다!', [], [])
+        self.assertEqual(normal_reply[0], 'safe')
+
+        warning_reply = classify('Beware of free USDT airdrop scams on Telegram!', [], [])
+        self.assertEqual(warning_reply[0], 'safe')
+
+    def test_manifest_adapters_and_server_assets_wiring(self):
+        self.assertTrue(ADAPTERS_PATH.is_file())
+        manifest = json.loads(MANIFEST_PATH.read_text(encoding='utf-8'))
+        cs = manifest['content_scripts'][0]
+        self.assertEqual(cs['js'], ['adapters.js', 'content.js'])
+        matches = set(cs['matches'])
+        for expected in (
+            'https://www.youtube.com/*',
+            'https://x.com/*',
+            'https://twitter.com/*',
+            'https://www.threads.com/*',
+            'https://www.threads.net/*',
+        ):
+            self.assertIn(expected, matches)
+
+        server_src = SERVER_PATH.read_text(encoding='utf-8')
+        self.assertIn("'/assets/adapters.js': ROOT/'extension/adapters.js'", server_src)
+
+
+if __name__ == '__main__':
+    unittest.main()

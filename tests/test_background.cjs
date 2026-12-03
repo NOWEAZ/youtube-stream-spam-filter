@@ -133,6 +133,26 @@ test('caller cannot forge a personal override without a stored label', async () 
 });
 
 
+test('worker accepts X and Threads reply pages while rejecting feeds', async () => {
+  const instance = worker();
+  for (const url of [
+    'https://x.com/alice/status/1234567890',
+    'https://twitter.com/bob/status/9876543210',
+    'https://www.threads.com/@alice/post/C9xAbCd123',
+    'https://threads.net/@bob/post/D0yEfGh456',
+  ]) {
+    const res = await instance.invoke(message, { ...contentSender, url });
+    assert.equal(res.ok, true);
+  }
+  for (const url of [
+    'https://x.com/home',
+    'https://www.threads.com/',
+    'https://www.threads.com/@alice',
+  ]) {
+    assert.equal(await instance.invoke(message, { ...contentSender, url }), undefined);
+  }
+});
+
 test('full personal dataset is not silently evicted', async () => {
   const rows=Array.from({length:500},(_,index)=>({key:index.toString(16).padStart(64,'0'),text:`label ${index}`,label:'spam',url_keys:[]}));
   const instance=worker({personalLabels:rows});

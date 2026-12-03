@@ -1,15 +1,23 @@
 {
   "manifest_version": 3,
-  "name": "댓글 가드 — 유튜브 스팸 필터",
+  "name": "댓글 가드 — YouTube·X·Threads 스팸 필터",
   "version": "0.6.0",
-  "description": "Bloom Filter·LSH·OpenCode로 관측한 유튜브 댓글의 스팸 의심 근거를 확인하고 접습니다.",
+  "description": "Bloom Filter·LSH·OpenCode로 관측한 YouTube·X·Threads 댓글/답글의 스팸 의심 근거를 확인하고 접습니다.",
   "permissions": ["storage", "activeTab"],
   "host_permissions": ["http://127.0.0.1/*"],
   "background": {"service_worker": "background.js"},
   "action": {"default_popup": "popup.html", "default_title": "댓글 가드"},
   "content_scripts": [{
-    "matches": ["https://www.youtube.com/*"],
-    "js": ["content.js"],
+    "matches": [
+      "https://www.youtube.com/*",
+      "https://x.com/*",
+      "https://twitter.com/*",
+      "https://www.threads.com/*",
+      "https://threads.com/*",
+      "https://www.threads.net/*",
+      "https://threads.net/*"
+    ],
+    "js": ["adapters.js", "content.js"],
     "css": ["content.css"],
     "run_at": "document_idle"
   }],

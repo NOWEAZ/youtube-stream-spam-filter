@@ -18,7 +18,7 @@ async function refresh() {
   if (!activeTab?.id) return;
   try {
     const info = await chrome.tabs.sendMessage(activeTab.id, { type: "GET_STATUS" });
-    if (!info?.supported) { $("status").textContent = "PC 유튜브의 일반 동영상에서 사용할 수 있습니다."; return; }
+    if (!info?.supported) { $("status").textContent = "PC 유튜브 동영상(/watch), X 답글(/status/), Threads 답글(/post/)에서 사용할 수 있습니다."; return; }
     const stats = info.stats || {};
     for (const key of ["total", "spam", "review", "safe", "window"]) $(key).textContent = (stats[key] || 0).toLocaleString();
     for (const key of ["ko", "en", "mixed", "other"]) $(`lang-${key}`).textContent = stats.languages?.[key] || 0;
@@ -27,13 +27,14 @@ async function refresh() {
     $("urls").textContent = `${stats.unique_spam_urls_estimate || 0}개`;
     $("accounts").textContent = stats.unique_spam_accounts_estimate == null ? "관측 없음" : `${stats.unique_spam_accounts_estimate}개`;
     $("calls").textContent = `${stats.agent_calls || 0}회`;
+    const prefix = info.platformLabel ? `[${info.platformLabel}] ` : "";
     $("status").textContent = !info.enabled ? "필터를 일시 중지했습니다." : info.lastError ||
-      (info.queued ? `${info.queued}개 댓글을 분석하고 있습니다.` : stats.total ? "새로 불러오는 댓글을 확인하고 있습니다." : "댓글 영역을 펼치거나 아래로 스크롤해 주세요.");
+      (info.queued ? `${prefix}${info.queued}개 항목을 분석하고 있습니다.` : stats.total ? `${prefix}새로 불러오는 댓글·답글을 확인하고 있습니다.` : `${prefix}댓글·답글 영역을 펼치거나 아래로 스크롤해 주세요.`);
     $("history").replaceChildren();
     for (const bit of stats.history || Array(30).fill(0)) {
       const bar = document.createElement("b"); bar.className = bit ? "spam" : ""; $("history").append(bar);
     }
-  } catch { $("status").textContent = "유튜브 동영상을 열거나 확장 프로그램 설치 후 페이지를 새로고침해 주세요."; }
+  } catch { $("status").textContent = "지원 페이지(YouTube·X·Threads)를 열거나 확장 프로그램 설치 후 페이지를 새로고침해 주세요."; }
 }
 
 let personalData = [];

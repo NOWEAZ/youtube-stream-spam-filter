@@ -2,16 +2,16 @@
   "use strict";
   if (globalThis.__commentGuardLoaded) return;
   globalThis.__commentGuardLoaded = true;
+  const adapters = globalThis.CommentGuardAdapters;
   const defaults = { enabled: true, autoHide: true, allowOpenCode: false, allowProfileImages: false };
-  let config = { ...defaults }, video = "", session = "", generation = 0;
+  let config = { ...defaults }, activeTarget = null, video = "", session = "", generation = 0;
   let nodeState = new WeakMap(), results = new Map(), pending = new Map();
   let originals = new Set();
   let scheduled = false, scanning = false, busy = false, retryTimer = null;
   let latencies = [];
   let stats = {}, lastError = "", lastLatency = 0;
 
-  const supportedVideo = () => location.hostname === "127.0.0.1" ? "demo" :
-    location.pathname === "/watch" ? new URL(location.href).searchParams.get("v") || "" : "";
+  const resolveTarget = () => adapters ? adapters.resolveTarget(location) : null;
   const digest = async value => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
     new TextEncoder().encode(value)))).map(v => v.toString(16).padStart(2, "0")).join("");
   const send = message => chrome.runtime.sendMessage(message);
@@ -37,9 +37,10 @@
     clearDecorations();
   }
 
-  function render(node, textNode, id, result) {
+  function render(node, textNode, id, result, adapter) {
     if (!node.isConnected) return;
-    node.querySelectorAll(":scope > .ycg-bar").forEach(el => el.remove());
+    if (adapter?.clearBar) adapter.clearBar(node, textNode);
+    else node.querySelectorAll(":scope > .ycg-bar").forEach(el => el.remove());
     textNode.classList.remove("ycg-text-hidden");
     if (!config.enabled) return;
     const bar = document.createElement("div");
@@ -105,7 +106,8 @@
       });
       bar.append(undo);
     }
-    node.prepend(bar);
+    if (adapter?.mountBar) adapter.mountBar(node, textNode, bar);
+    else node.prepend(bar);
   }
 
   function schedule() {
@@ -116,40 +118,41 @@
 
   async function scan() {
     if (scanning) return schedule();
-    const current = supportedVideo();
-    if (current !== video) { video = current; reset(); }
-    if (!config.enabled || !video) return;
+    const target = resolveTarget();
+    const current = target?.targetId || "";
+    if (current !== video || target?.platform !== activeTarget?.platform) {
+      activeTarget = target;
+      video = current;
+      reset();
+    } else {
+      activeTarget = target;
+    }
+    if (!config.enabled || !video || !activeTarget?.adapter) return;
+    const adapter = activeTarget.adapter;
     scanning = true;
     const epoch = generation;
     try {
-      const nodes = document.querySelectorAll("#comments ytd-comment-view-model, #comments ytd-comment-renderer");
+      const nodes = adapter.queryNodes(document);
       for (const node of nodes) {
         if (epoch !== generation || !config.enabled) break;
-        if (node.matches("ytd-comment-renderer") && node.querySelector("ytd-comment-view-model")) continue;
-        const textNode = node.querySelector("#content-text");
-        const text = textNode?.textContent?.trim().slice(0, 2000);
-        if (!text) continue;
-        const urls = [...textNode.querySelectorAll("a[href]")].map(a => a.href).filter(url => /^https?:/.test(url) && url.length <= 2048).slice(0, 20);
-        const authorNode = node.querySelector("#author-text");
-        const author_name = (authorNode?.textContent || "").trim().slice(0, 200);
-        const channel = authorNode?.getAttribute("href") || "";
+        const extracted = adapter.extract(node, video);
+        if (!extracted) continue;
+        const { textNode, text, urls, author_name, channel, commentId } = extracted;
         const fingerprint = `${text}\n${channel}\n${urls.join("\n")}\n${author_name}`;
         const previous = nodeState.get(node);
         if (previous?.fingerprint === fingerprint && previous.textNode === textNode) {
           const result = results.get(previous.id);
           if (result && previous.result !== result) {
-            render(node, textNode, previous.id, result); previous.result = result;
+            render(node, textNode, previous.id, result, adapter); previous.result = result;
           }
           continue;
         }
-        const permalink = node.querySelector("#published-time-text a[href]")?.href || "";
-        const commentId = permalink ? new URL(permalink, location.href).searchParams.get("lc") : "";
         const id = await digest(`${video}:${commentId || fingerprint}:${text}:${urls.join("\n")}:${author_name}`);
         const account = channel ? await digest(`${session}:${channel}`) : "";
         if (epoch !== generation || !config.enabled || !node.isConnected) continue;
-        const item = { node, textNode, id, fingerprint };
+        const item = { node, textNode, id, fingerprint, adapter };
         if (results.has(id)) {
-          render(node, textNode, id, results.get(id)); item.result = results.get(id);
+          render(node, textNode, id, results.get(id), adapter); item.result = results.get(id);
         }
         else if (pending.size < 300) pending.set(id, { ...item, payload: { id, text, urls, account, video, author_name } });
         else continue;
@@ -184,9 +187,8 @@
       for (const item of batch) {
         const current = nodeState.get(item.node);
         if (config.enabled && current?.id === item.id && current.textNode === item.textNode && results.has(item.id)) {
-          render(item.node, item.textNode, item.id, results.get(item.id));
+          render(item.node, item.textNode, item.id, results.get(item.id), item.adapter);
           current.result = results.get(item.id);
-          // A duplicated render node can share an ID; rescan to decorate it too.
         }
       }
     } catch (error) {
@@ -205,8 +207,19 @@
     if (message?.type === "GET_STATUS") {
       const sorted = [...latencies].sort((a, b) => a - b);
       const percentile = p => sorted.length ? sorted[Math.ceil(sorted.length * p) - 1] : null;
-      respond({ latency: { p50: percentile(.5), p95: percentile(.95) }, video, supported: Boolean(supportedVideo()), stats, lastError, lastLatency,
-                queued: pending.size, enabled: config.enabled });
+      const target = resolveTarget();
+      respond({
+        latency: { p50: percentile(.5), p95: percentile(.95) },
+        video,
+        platform: target?.platform || "",
+        platformLabel: target?.label || "",
+        supported: Boolean(target),
+        stats,
+        lastError,
+        lastLatency,
+        queued: pending.size,
+        enabled: config.enabled,
+      });
     }
     if (message?.type === "RESCAN") {
       reset(); schedule(); respond({ ok: true });
@@ -229,17 +242,21 @@
     schedule();
   });
   const observer = new MutationObserver(mutations => {
-    if (mutations.some(mutation => {
-      const el = mutation.target.nodeType === Node.ELEMENT_NODE ? mutation.target : mutation.target.parentElement;
-      if (el?.closest(".ycg-bar")) return false;
-      return el?.closest("#comments") || [...mutation.addedNodes].some(n =>
-        n.nodeType === Node.ELEMENT_NODE && (n.matches?.("#comments") || n.querySelector?.("#comments")));
-    })) schedule();
+    const adapter = activeTarget?.adapter || resolveTarget()?.adapter;
+    if (!adapter) return;
+    if (mutations.some(m => adapter.isRelevantMutation(m))) schedule();
   });
   observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["src", "srcset", "href"] });
   document.addEventListener("yt-navigate-finish", schedule);
   window.addEventListener("popstate", schedule);
+  let lastHref = location.href;
+  setInterval(() => {
+    if (location.href !== lastHref) {
+      lastHref = location.href;
+      schedule();
+    }
+  }, 1000);
   chrome.storage.local.get(Object.keys(defaults)).then(saved => {
-    config = { ...defaults, ...saved }; video = supportedVideo(); reset(); schedule();
+    config = { ...defaults, ...saved }; activeTarget = resolveTarget(); video = activeTarget?.targetId || ""; reset(); schedule();
   });
 })();
