@@ -7,7 +7,7 @@
   let config = { ...defaults }, activeTarget = null, video = "", session = "", generation = 0;
   let nodeState = new WeakMap(), results = new Map(), pending = new Map();
   let originals = new Set();
-  let scheduled = false, scanning = false, busy = false, retryTimer = null;
+  let scheduled = false, scanning = false, busy = false, retryTimer = null, singleLeft = 0;
   let latencies = [];
   let stats = {}, lastError = "", lastLatency = 0;
 
@@ -26,7 +26,7 @@
     session = crypto.randomUUID();
     pending.clear(); results.clear(); originals.clear();
     nodeState = new WeakMap(); stats = {}; latencies = []; lastError = "";
-    clearTimeout(retryTimer); retryTimer = null;
+    clearTimeout(retryTimer); retryTimer = null; singleLeft = 0;
     clearDecorations();
   }
 
@@ -150,13 +150,16 @@
         const id = await digest(`${video}:${commentId || fingerprint}:${text}:${urls.join("\n")}:${author_name}`);
         const account = channel ? await digest(`${session}:${channel}`) : "";
         if (epoch !== generation || !config.enabled || !node.isConnected) continue;
-        const item = { node, textNode, id, fingerprint, adapter };
+        // Keep the analysed payload so a personal label is saved with the same text and URLs
+        // (e.g. X links already expanded from t.co) that later analyses match against.
+        const payload = { id, text, urls, account, video, author_name };
+        const item = { node, textNode, id, fingerprint, adapter, payload };
+        nodeState.set(node, item);
         if (results.has(id)) {
           render(node, textNode, id, results.get(id), adapter); item.result = results.get(id);
         }
-        else if (pending.size < 300) pending.set(id, { ...item, payload: { id, text, urls, account, video, author_name } });
-        else continue;
-        nodeState.set(node, item);
+        else if (pending.size < 300) pending.set(id, item);
+        else { nodeState.delete(node); continue; }
       }
     } catch { lastError = "댓글을 읽는 중 오류가 발생했습니다. 페이지를 새로고침해 주세요."; }
     finally { scanning = false; drain(); }
@@ -166,7 +169,7 @@
     if (busy || !pending.size || !config.enabled || retryTimer) return;
     busy = true;
     const epoch = generation;
-    const batch = [...pending.values()].filter(item => item.node.isConnected).slice(0, 5);
+    const batch = [...pending.values()].filter(item => item.node.isConnected).slice(0, singleLeft > 0 ? 1 : 5);
     // Drop detached nodes so endless navigation cannot grow the queue.
     for (const [id, item] of pending) if (!item.node.isConnected) pending.delete(id);
     if (!batch.length) { busy = false; return; }
@@ -174,7 +177,12 @@
       const started = performance.now();
       const response = await send({ type: "ANALYZE", session, comments: batch.map(item => item.payload) });
       if (epoch !== generation) return;
-      if (!response?.ok) throw new Error(response?.error || "확장 프로그램을 다시 로드해 주세요.");
+      if (!response?.ok) {
+        const failure = new Error(response?.error || "확장 프로그램을 다시 로드해 주세요.");
+        failure.status = response?.status || 0;
+        throw failure;
+      }
+      if (singleLeft > 0) singleLeft--;
       const data = response.data;
       stats = data.stats; lastError = "";
       latencies.push(performance.now() - started);
@@ -194,7 +202,14 @@
     } catch (error) {
       if (epoch === generation) {
         lastError = error.message;
-        retryTimer = setTimeout(() => { retryTimer = null; drain(); }, 5000);
+        if ([400, 413, 500].includes(error.status)) {
+          // The server rejected this content itself; retrying the same batch forever would
+          // stall every later comment. Retry one by one, then skip the comment that fails.
+          if (batch.length > 1) singleLeft = batch.length;
+          else { pending.delete(batch[0].id); if (singleLeft > 0) singleLeft--; }
+        } else {
+          retryTimer = setTimeout(() => { retryTimer = null; drain(); }, 5000);
+        }
       }
     } finally {
       busy = false;

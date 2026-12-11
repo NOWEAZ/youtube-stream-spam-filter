@@ -118,21 +118,41 @@ SIGNALS = {
 }
 
 
-INTERNAL_HOSTS = frozenset({
-    'youtube.com', 'youtu.be', 'm.youtube.com',
-    'x.com', 'twitter.com', 'mobile.x.com', 'mobile.twitter.com',
-    'threads.com', 'threads.net',
-})
+PLATFORM_HOSTS = {
+    'youtube': frozenset({'youtube.com', 'youtu.be', 'm.youtube.com'}),
+    'x': frozenset({'x.com', 'twitter.com', 'mobile.x.com', 'mobile.twitter.com'}),
+    'threads': frozenset({'threads.com', 'threads.net'}),
+}
+INTERNAL_HOSTS = frozenset().union(*PLATFORM_HOSTS.values())
+
+
+def platform_of(video=''):
+    """'x:<id>' / 'threads:<id>' / a YouTube video id; '' or the local demo means any platform."""
+    if video.startswith('x:'):
+        return 'x'
+    if video.startswith('threads:'):
+        return 'threads'
+    return None if video in ('', 'demo') else 'youtube'
+
+
+def internal_hosts(video=''):
+    # Only the current platform's own links are navigation. A YouTube comment that points to
+    # an X or Threads account (or the reverse) is promotion and stays external.
+    platform = platform_of(video)
+    return PLATFORM_HOSTS[platform] if platform else INTERNAL_HOSTS
 
 
 def relevant_urls(urls, video=''):
     """Internal timestamp/mention/hashtag/self-post links are navigation, not promotional evidence."""
     out = []
+    own = internal_hosts(video)
     for url in urls:
         parsed = urlsplit(url)
         host = parsed.hostname.removeprefix('www.') if parsed.hostname else ''
         path = parsed.path or '/'
-        if host in ('youtube.com', 'm.youtube.com', 'youtu.be'):
+        if host not in own:
+            pass
+        elif host in ('youtube.com', 'm.youtube.com', 'youtu.be'):
             target = path[1:] if host == 'youtu.be' else parse_qs(parsed.query).get('v', [''])[0]
             if (path.startswith(('/hashtag/', '/@', '/channel/'))
                     or (video and target == video) or (path == '/' and not target)):
@@ -153,7 +173,7 @@ def relevant_urls(urls, video=''):
     return out
 
 
-def score_rules(text, urls=()):
+def score_rules(text, urls=(), video=''):
     norm = normalize_text(text)
     compact = _compact(norm)
     extra = [v for v in deobfuscate(text) if v != norm]
@@ -174,7 +194,8 @@ def score_rules(text, urls=()):
     if revealed:
         # Hiding a keyword is itself evidence; the reason tells the reviewer why.
         hits['obfuscated'] = (.5, '난독화(이모지·닮은꼴 문자·숫자 치환·띄어쓰기) 해제 후 탐지')
-    external = [u for u in urls if (urlsplit(u).hostname or '').removeprefix('www.') not in INTERNAL_HOSTS]
+    own = internal_hosts(video)
+    external = [u for u in urls if (urlsplit(u).hostname or '').removeprefix('www.') not in own]
     if external:
         hits['link'] = (.5, '외부 링크 포함')
     hosts = {(urlsplit(u).hostname or '').removeprefix('www.') for u in external}
@@ -225,8 +246,8 @@ def score_rules(text, urls=()):
             'solicitation': solicitation, 'destination': destination, 'deobfuscated': revealed}
 
 
-def classify(text, urls, matches):
-    rules = score_rules(text, urls)
+def classify(text, urls, matches, video=''):
+    rules = score_rules(text, urls, video)
     # Similarity cannot create its own future spam evidence. Short reactions are excluded.
     norm = normalize_text(text)
     is_long = len(norm) >= 20

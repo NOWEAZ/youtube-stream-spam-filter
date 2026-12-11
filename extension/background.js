@@ -74,7 +74,9 @@ async function backend(path, body) {
   });
   if (!response.ok) {
     if (response.status === 401) throw new Error("연결 토큰이 맞지 않습니다. 서버 터미널의 토큰을 확인해 주세요.");
-    throw new Error(`서버가 요청을 처리하지 못했습니다 (${response.status}).`);
+    const failure = new Error(`서버가 요청을 처리하지 못했습니다 (${response.status}).`);
+    failure.status = response.status;
+    throw failure;
   }
   return response.json();
 }
@@ -97,7 +99,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   task.then(data => respond({ ok: true, data })).catch(error => {
     const message = error.name === "TimeoutError" ? "서버 응답이 늦어지고 있습니다. 다시 시도해 주세요." :
       error instanceof TypeError ? "로컬 서버에 연결할 수 없습니다. 서버 실행 상태와 포트를 확인해 주세요." : error.message;
-    respond({ ok: false, error: message });
+    respond({ ok: false, error: message, status: error.status || 0 });
   });
   return true;
 });

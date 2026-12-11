@@ -36,7 +36,7 @@
             headers: { "Content-Type": "application/json", "X-YCSF-Token": config.token },
             body: JSON.stringify({ session: message.session, comments, allow_profile_images: false, allow_opencode: config.allowOpenCode }) });
           const data = await response.json();
-          return response.ok ? { ok: true, data } : { ok: false, error: data.error };
+          return response.ok ? { ok: true, data } : { ok: false, error: data.error, status: response.status };
         } catch { return { ok: false, error: "로컬 서버 연결이 끊겼습니다." }; }
       }
     },

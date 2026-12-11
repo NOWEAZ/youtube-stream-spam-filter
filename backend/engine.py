@@ -71,7 +71,7 @@ class Engine:
                 lookups = [{'url': u, **self.blocklist.lookup(u)} for u in urls]
                 elements = shingles(text)
                 similar, signature = session.index.query(elements)
-                verdict, reason, rule = classify(text, urls, similar)
+                verdict, reason, rule = classify(text, urls, similar, comment.get('video', ''))
                 outreach = bool(rule['solicitation'] and rule['destination'] and not rule['discussion'])
                 independent = rule['strong_evidence']
                 source = 'rules'

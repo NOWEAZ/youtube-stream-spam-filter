@@ -89,6 +89,16 @@ class MultiPlatformTest(unittest.TestCase):
         for text in ('바이오 링크 확인해 주세요', '바이오에 있는 링크로 오세요', '바이오링크 클릭'):
             self.assertIn('profile', classify(text, [], [])[2]['signals'], text)
 
+    def test_other_platform_profile_links_stay_external(self):
+        promo = ['https://x.com/promo_acct', 'https://www.threads.com/@promo_acct']
+        # On a YouTube video an X/Threads account link is promotion, not navigation.
+        self.assertEqual(relevant_urls(promo, 'dQw4w9WgXcQ'), promo)
+        self.assertIn('link', classify('구독 부탁드려요', promo, [], 'dQw4w9WgXcQ')[2]['signals'])
+        # On X, a YouTube channel link is promotion too; an X mention is navigation.
+        self.assertEqual(relevant_urls(['https://www.youtube.com/@promo', 'https://x.com/friend'], 'x:1'),
+                         ['https://www.youtube.com/@promo'])
+        self.assertNotIn('link', classify('@friend 맞아요', ['https://x.com/friend/status/5'], [], 'x:1')[2]['signals'])
+
     def test_manifest_adapters_and_server_assets_wiring(self):
         self.assertTrue(ADAPTERS_PATH.is_file())
         manifest = json.loads(MANIFEST_PATH.read_text(encoding='utf-8'))
