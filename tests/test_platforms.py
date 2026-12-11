@@ -4,6 +4,7 @@ import json
 import unittest
 from pathlib import Path
 
+from backend.algorithms import extract_urls, normalize_url
 from backend.rules import classify, relevant_urls
 from backend.server import ROOT
 
@@ -68,6 +69,25 @@ class MultiPlatformTest(unittest.TestCase):
 
         warning_reply = classify('Beware of free USDT airdrop scams on Telegram!', [], [])
         self.assertEqual(warning_reply[0], 'safe')
+
+    def test_threads_link_shim_is_unwrapped(self):
+        wrapped = 'https://l.threads.com/?u=https%3A%2F%2Fopen.kakao.com%2Fo%2Fpromo1&e=AT0abc'
+        self.assertEqual(normalize_url(wrapped), 'https://open.kakao.com/o/promo1')
+        self.assertEqual(normalize_url('https://l.threads.net/?u=https%3A%2F%2Fphishing.test%2Flogin'),
+                         'https://phishing.test/login')
+        # Not a redirect: the l.threads.com host without a usable u= stays as it is.
+        self.assertEqual(normalize_url('https://l.threads.com/?u=javascript%3Aalert(1)'),
+                         'https://l.threads.com/?u=javascript%3Aalert(1)')
+        self.assertEqual(extract_urls('', [wrapped]), ['https://open.kakao.com/o/promo1'])
+
+    def test_x_display_url_ellipsis_is_trimmed(self):
+        self.assertEqual(normalize_url('https://example.com/some/long/path…'), 'https://example.com/some/long/path')
+
+    def test_bio_means_link_in_bio_only(self):
+        for text in ('바이오 기업 링크 공유합니다', '바이오 관련주 확인해보세요', '바이오 산업 뉴스 클릭해서 보세요'):
+            self.assertNotIn('profile', classify(text, [], [])[2]['signals'], text)
+        for text in ('바이오 링크 확인해 주세요', '바이오에 있는 링크로 오세요', '바이오링크 클릭'):
+            self.assertIn('profile', classify(text, [], [])[2]['signals'], text)
 
     def test_manifest_adapters_and_server_assets_wiring(self):
         self.assertTrue(ADAPTERS_PATH.is_file())

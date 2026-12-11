@@ -105,7 +105,7 @@ SIGNALS = {
               r'\b(?:make money|earn \$?\d+|passive income|crypto|bitcoin|forex|investment|guaranteed (?:profit|returns?)|get rich|work from home|airdrop|free usdt|crypto giveaway)\b', '수익·투자 홍보'),
     'cta': (.75, r'클릭|문의|입장|참여|연락|신청|가입|방문|프로필링크',
             r'\b(?:click|join|contact|visit|sign ?up|register|apply now|check (?:it )?out|link in (?:bio|profile))\b', '행동 유도'),
-    'profile': (1.5, r'(?:프로필|바이오).{0,6}(?:링크|확인|클릭)|소개란.{0,6}링크',
+    'profile': (1.5, r'프로필.{0,6}(?:링크|확인|클릭)|바이오\s*(?:에\s*(?:있는\s*)?|의\s*)?(?:링크|url)|소개란.{0,6}링크',
                 r'\b(?:link (?:in|on) (?:my )?(?:bio|profile)|(?:my|the) profile link|check my (?:bio|profile))\b', '프로필 링크 유도'),
     'self_promo': (3.0, r'맞구독|선구독|맞팔|내채널|제채널|구독.{0,4}(?:부탁|해주)|'
                    r'(?:무료|공짜|무상)(?:로)?.{0,6}(?:로벅스|기프트카드|상품권|문상|구글카드|팔로워|구독자|다이아|캐시)|'

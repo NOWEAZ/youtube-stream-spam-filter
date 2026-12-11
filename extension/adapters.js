@@ -5,13 +5,31 @@
   const X_HOSTS = new Set(["x.com", "www.x.com", "twitter.com", "www.twitter.com"]);
   const THREADS_HOSTS = new Set(["threads.com", "www.threads.com", "threads.net", "www.threads.net"]);
 
-  function collectUrls(container, excludeFn) {
+  // X rewrites every link in a post to https://t.co/...; the anchor's text (including the
+  // visually hidden part) still holds the real destination, e.g. "https://example.com/page…".
+  function expandXLink(a) {
+    const href = a.href;
+    let host = "";
+    try { host = new URL(href).hostname.toLowerCase(); } catch { return href; }
+    if (host !== "t.co") return href;
+    const shown = (a.textContent || "").replace(/\s+/g, "").replace(/…+$/, "");
+    if (!shown || shown.startsWith("@") || shown.startsWith("#")) return href;
+    const candidate = /^https?:\/\//i.test(shown) ? shown : `https://${shown}`;
+    try {
+      const real = new URL(candidate);
+      return real.hostname.includes(".") && real.hostname !== "t.co" ? real.href : href;
+    } catch {
+      return href;
+    }
+  }
+
+  function collectUrls(container, excludeFn, mapFn) {
     if (!container) return [];
     const out = [];
     const seen = new Set();
     for (const a of container.querySelectorAll("a[href]")) {
       if (excludeFn && excludeFn(a)) continue;
-      const href = a.href;
+      const href = mapFn ? mapFn(a) : a.href;
       if (typeof href === "string" && /^https?:/.test(href) && href.length <= 2048 && !seen.has(href)) {
         seen.add(href);
         out.push(href);
@@ -104,7 +122,7 @@
       const text = textNode?.textContent?.trim().slice(0, 2000);
       if (!text) return null;
 
-      const urls = collectUrls(textNode);
+      const urls = collectUrls(textNode, null, expandXLink);
       const authorBlock = node.querySelector('[data-testid="User-Name"]');
       const author_name = (authorBlock?.textContent || "").trim().slice(0, 200);
       const channelLink = authorBlock?.querySelector('a[href^="/"]');
@@ -266,7 +284,7 @@
     }
   }
 
-  const api = { resolveTarget, isAllowedReplyUrl, youtubeAdapter, xAdapter, threadsAdapter, demoAdapter };
+  const api = { resolveTarget, isAllowedReplyUrl, expandXLink, youtubeAdapter, xAdapter, threadsAdapter, demoAdapter };
   root.CommentGuardAdapters = api;
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;

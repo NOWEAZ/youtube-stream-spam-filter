@@ -20,7 +20,7 @@ def hash64(value, salt=0):
 
 
 def normalize_url(raw):
-    raw = raw.strip().rstrip('.,!;。，')
+    raw = raw.strip().rstrip('.,!;。，…')
     if raw.startswith('//'):
         raw = 'https:' + raw
     if '://' not in raw:
@@ -33,6 +33,11 @@ def normalize_url(raw):
         port = parts.port
         if host in ('www.youtube.com', 'youtube.com') and parts.path == '/redirect':
             target = parse_qs(parts.query).get('q', [''])[0]
+            if target.startswith(('http://', 'https://')):
+                return normalize_url(target)
+        # Threads wraps every outbound link as l.threads.com/?u=<real URL>; judge the real one.
+        if host in ('l.threads.com', 'l.threads.net') and parts.path in ('', '/'):
+            target = parse_qs(parts.query).get('u', [''])[0]
             if target.startswith(('http://', 'https://')):
                 return normalize_url(target)
         if ':' in host:
