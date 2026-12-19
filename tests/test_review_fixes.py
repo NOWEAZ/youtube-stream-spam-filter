@@ -9,7 +9,7 @@ from backend.algorithms import extract_urls, jaccard, normalize_url, shingles
 from backend.blocklist import Blocklist
 from backend.engine import Engine
 from backend.opencode import OpenCodeAgent
-from backend.rules import classify, normalize_text
+from backend.rules import normalize_text
 from scripts.evaluate import run as run_benchmark
 from scripts.plot_charts import generate_charts
 from scripts.split_uci_dataset import DEMO_COMMENTS, run_split

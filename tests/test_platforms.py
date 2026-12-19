@@ -2,7 +2,6 @@
 
 import json
 import unittest
-from pathlib import Path
 
 from backend.algorithms import extract_urls, normalize_url
 from backend.rules import classify, relevant_urls
