@@ -47,13 +47,21 @@ test('previous provider preference does not enable OpenCode consent', async () =
   await instance.invoke(message, contentSender);
   assert.equal(JSON.parse(instance.requests[0].options.body).allow_opencode, false);
 });
-test('worker refuses other sites, non-watch pages and other extensions', async () => {
+test('worker refuses other sites, plain http and other extensions', async () => {
   const instance = worker();
-  for (const sender of [{ ...contentSender, url: 'https://evil.test' },
-    { ...contentSender, url: 'https://www.youtube.com/shorts/test' }, { ...contentSender, id: 'b'.repeat(32) }]) {
+  for (const sender of [{ ...contentSender, url: 'https://evil.test' }, { ...contentSender, url: 'https://m.youtube.com/watch?v=test' },
+    { ...contentSender, url: 'http://www.youtube.com/watch?v=test' }, { ...contentSender, id: 'b'.repeat(32) }]) {
     assert.equal(await instance.invoke(message, sender), undefined);
   }
   assert.equal(instance.requests.length, 0);
+});
+test('worker accepts a content script that started on another page of a supported site', async () => {
+  // YouTube, X and Threads change pages without reloading, so sender.url can still be the home or search page.
+  for (const url of ['https://www.youtube.com/', 'https://www.youtube.com/results?search_query=test',
+    'https://x.com/home', 'https://www.threads.com/']) {
+    const instance = worker();
+    assert.equal((await instance.invoke(message, { ...contentSender, url })).ok, true);
+  }
 });
 test('worker pauses and refuses missing token before network access', async () => {
   for (const config of [{ enabled: false }, { token: '' }, { port: 'bad' }]) {
@@ -133,7 +141,7 @@ test('caller cannot forge a personal override without a stored label', async () 
 });
 
 
-test('worker accepts X and Threads reply pages while rejecting feeds', async () => {
+test('worker accepts X and Threads reply pages', async () => {
   const instance = worker();
   for (const url of [
     'https://x.com/alice/status/1234567890',
@@ -143,13 +151,6 @@ test('worker accepts X and Threads reply pages while rejecting feeds', async () 
   ]) {
     const res = await instance.invoke(message, { ...contentSender, url });
     assert.equal(res.ok, true);
-  }
-  for (const url of [
-    'https://x.com/home',
-    'https://www.threads.com/',
-    'https://www.threads.com/@alice',
-  ]) {
-    assert.equal(await instance.invoke(message, { ...contentSender, url }), undefined);
   }
 });
 

@@ -6,21 +6,19 @@ async function settings() {
   return { ...DEFAULTS, ...await chrome.storage.local.get(Object.keys(DEFAULTS)) };
 }
 
+const SUPPORTED_HOSTS = new Set(["www.youtube.com", "x.com", "www.x.com", "twitter.com", "www.twitter.com",
+  "threads.com", "www.threads.com", "threads.net", "www.threads.net"]);
+
 function allowedSender(sender) {
   if (sender.id !== chrome.runtime.id) return false;
   if (!sender.tab) return sender.url?.startsWith(chrome.runtime.getURL(""));
+  // Check the site only, not the path: these sites change pages without reloading, and
+  // sender.url keeps the address the content script started on (e.g. YouTube home or search),
+  // so a path check would block analysis until the user refreshed. content.js analyses only
+  // supported pages (/watch, /status/, /post/) itself.
   try {
     const url = new URL(sender.url);
-    if (url.protocol !== "https:") return false;
-    const host = url.hostname.toLowerCase();
-    if (host === "www.youtube.com") return url.pathname === "/watch";
-    if (host === "x.com" || host === "www.x.com" || host === "twitter.com" || host === "www.twitter.com") {
-      return /^\/[^/]+\/status\/\d+/.test(url.pathname);
-    }
-    if (host === "threads.com" || host === "www.threads.com" || host === "threads.net" || host === "www.threads.net") {
-      return /^\/@[^/]+\/post\/[A-Za-z0-9_-]+/.test(url.pathname);
-    }
-    return false;
+    return url.protocol === "https:" && SUPPORTED_HOSTS.has(url.hostname.toLowerCase());
   } catch { return false; }
 }
 
