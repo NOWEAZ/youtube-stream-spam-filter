@@ -270,21 +270,7 @@
     return null;
   }
 
-  function isAllowedReplyUrl(rawUrl) {
-    try {
-      const url = new URL(rawUrl);
-      if (url.protocol !== "https:") return false;
-      const host = url.hostname.toLowerCase();
-      if (host === "www.youtube.com") return url.pathname === "/watch";
-      if (X_HOSTS.has(host)) return /^\/[^/]+\/status\/\d+/.test(url.pathname);
-      if (THREADS_HOSTS.has(host)) return /^\/@[^/]+\/post\/[A-Za-z0-9_-]+/.test(url.pathname);
-      return false;
-    } catch {
-      return false;
-    }
-  }
-
-  const api = { resolveTarget, isAllowedReplyUrl, expandXLink, youtubeAdapter, xAdapter, threadsAdapter, demoAdapter };
+  const api = { resolveTarget, expandXLink, youtubeAdapter, xAdapter, threadsAdapter, demoAdapter };
   root.CommentGuardAdapters = api;
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;
