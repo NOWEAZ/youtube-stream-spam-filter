@@ -203,7 +203,7 @@ powershell -ExecutionPolicy Bypass -File .\start-server.ps1 -DemoData
 | `scripts/obfuscation_report.py` | 난독화 해제 전후 판정 비교표를 만듭니다. |
 | `scripts/plot_charts.py` | 벤치마크 결과 차트(PNG)를 그립니다. |
 | `scripts/package.py` | 배포용 ZIP을 만듭니다(`.env`, `.local` 제외). |
-| `tests/` | 자동 테스트입니다. Python 77개(`test_*.py`), JavaScript 22개(`test_*.cjs`)가 모두 통과합니다. |
+| `tests/` | 자동 테스트입니다. Python 77개(`test_*.py`), JavaScript 24개(`test_*.cjs`)가 모두 통과합니다. |
 | `start-server.ps1` | Windows에서 서버를 켜는 스크립트입니다. |
 | `.env.example` | OpenCode API 키 설정 예시입니다. `.env`로 복사해 씁니다. |
 | `.local/` | 실행하면 생기는 폴더입니다. 연결 토큰과 SQLite DB가 들어 있으며 공유하지 않습니다. |

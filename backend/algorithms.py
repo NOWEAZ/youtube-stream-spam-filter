@@ -180,7 +180,7 @@ class DGIM:
 
 class FlajoletMartin:
     """FM stochastic averaging (PCSA), ported from Chang's bounded bitmap sketch."""
-    def __init__(self, groups=5, per_group=8, buckets=64):
+    def __init__(self, buckets=64):
         self.maps = [0] * buckets
 
     def add(self, value):

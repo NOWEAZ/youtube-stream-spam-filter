@@ -51,7 +51,7 @@ def load_avatar(raw, timeout=5):
     if not url:
         raise ValueError('unsupported avatar source')
     # Never send credentials, cookies or an API Authorization header to the image host.
-    request = urllib.request.Request(url, headers={'User-Agent': 'youtube-stream-spam-filter/0.5.0'})
+    request = urllib.request.Request(url, headers={'User-Agent': 'youtube-stream-spam-filter/0.6.0'})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     with opener.open(request, timeout=min(timeout, 5)) as response:
         if int(response.headers.get('Content-Length', '0')) > MAX_IMAGE_BYTES:
