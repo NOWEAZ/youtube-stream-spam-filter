@@ -2,7 +2,6 @@
 import hashlib
 import math
 import re
-import statistics
 from .rules import normalize_text
 from collections import OrderedDict, defaultdict
 from urllib.parse import parse_qs, urlsplit, urlunsplit
